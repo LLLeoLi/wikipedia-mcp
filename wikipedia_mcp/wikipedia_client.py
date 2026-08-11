@@ -644,7 +644,10 @@ class WikipediaClient:
                     trimmed_query,
                     error.get("message", "Request failed"),
                 )
-                return []
+                raise RuntimeError(
+                    f"Search request failed for query '{trimmed_query}': "
+                    f"{error.get('message', 'Request failed')}"
+                )
 
             if "error" in (data or {}):
                 error_info = (data or {})["error"]
@@ -653,7 +656,10 @@ class WikipediaClient:
                     error_info.get("code", "unknown"),
                     error_info.get("info", "No details"),
                 )
-                return []
+                raise RuntimeError(
+                    f"Wikipedia API error: {error_info.get('code', 'unknown')} - "
+                    f"{error_info.get('info', 'No details')}"
+                )
 
             if "warnings" in (data or {}):
                 for warning_type, warning_body in (data or {})["warnings"].items():
@@ -688,22 +694,22 @@ class WikipediaClient:
 
         except requests.exceptions.Timeout as exc:
             logger.error("Search request timed out for query '%s': %s", trimmed_query, exc)
-            return []
+            raise
         except requests.exceptions.ConnectionError as exc:
             logger.error("Connection error when searching for '%s': %s", trimmed_query, exc)
-            return []
+            raise
         except requests.exceptions.HTTPError as exc:
             logger.error("HTTP error when searching for '%s': %s", trimmed_query, exc)
-            return []
+            raise
         except requests.exceptions.RequestException as exc:
             logger.error("Request error when searching for '%s': %s", trimmed_query, exc)
-            return []
+            raise
         except ValueError as exc:
             logger.error("JSON decode error when searching for '%s': %s", trimmed_query, exc)
-            return []
+            raise
         except Exception as exc:  # pragma: no cover - unexpected safeguard
             logger.error("Unexpected error searching Wikipedia for '%s': %s", trimmed_query, exc)
-            return []
+            raise
 
     # ------------------------------------------------------------------
     # Article retrieval
@@ -746,7 +752,7 @@ class WikipediaClient:
             }
         except Exception as e:
             logger.error(f"Error getting Wikipedia article: {e}")
-            return {"title": title, "exists": False, "error": str(e)}
+            raise
 
     # ------------------------------------------------------------------
     # Summaries
@@ -770,7 +776,7 @@ class WikipediaClient:
             return page.summary
         except Exception as e:
             logger.error(f"Error getting Wikipedia summary: {e}")
-            return f"Error retrieving summary for '{title}': {str(e)}"
+            raise
 
     def get_sections(self, title: str) -> List[Dict[str, Any]]:
         """
@@ -791,7 +797,7 @@ class WikipediaClient:
             return self._extract_sections(page.sections)
         except Exception as e:
             logger.error(f"Error getting Wikipedia sections: {e}")
-            return []
+            raise
 
     def get_links(self, title: str) -> List[str]:
         """
@@ -812,7 +818,7 @@ class WikipediaClient:
             return [link for link in page.links.keys()]
         except Exception as e:
             logger.error(f"Error getting Wikipedia links: {e}")
-            return []
+            raise
 
     # ------------------------------------------------------------------
     # Related topics
@@ -870,7 +876,7 @@ class WikipediaClient:
             return related
         except Exception as e:
             logger.error(f"Error getting related topics: {e}")
-            return []
+            raise
 
     # ------------------------------------------------------------------
     # Fact extraction
@@ -941,7 +947,7 @@ class WikipediaClient:
 
         except Exception as e:
             logger.error(f"Error generating query-focused summary for '{title}': {e}")
-            return f"Error generating query-focused summary for '{title}': {str(e)}"
+            raise
 
     def summarize_section(self, title: str, section_title: str, max_length: int = 150) -> str:
         """
@@ -983,7 +989,7 @@ class WikipediaClient:
 
         except Exception as e:
             logger.error(f"Error summarizing section '{section_title}' for article '{title}': {e}")
-            return f"Error summarizing section '{section_title}': {str(e)}"
+            raise
 
     def extract_facts(
         self,
@@ -1046,7 +1052,7 @@ class WikipediaClient:
 
         except Exception as e:
             logger.error(f"Error extracting key facts for '{title}': {e}")
-            return [f"Error extracting key facts for '{title}': {str(e)}"]
+            raise
 
     # ------------------------------------------------------------------
     # Coordinates
@@ -1078,12 +1084,15 @@ class WikipediaClient:
                 retries=2,
             )
             if error:
-                return {
-                    "title": title,
-                    "coordinates": None,
-                    "exists": False,
-                    "error": error.get("message", "Failed to fetch coordinates"),
-                }
+                logger.error(
+                    "Coordinates request failed for '%s': %s",
+                    title,
+                    error.get("message", "Failed to fetch coordinates"),
+                )
+                raise RuntimeError(
+                    f"Coordinates request failed for '{title}': "
+                    f"{error.get('message', 'Failed to fetch coordinates')}"
+                )
 
             pages = (data or {}).get("query", {}).get("pages", {})
 
@@ -1146,9 +1155,4 @@ class WikipediaClient:
 
         except Exception as e:
             logger.error(f"Error getting coordinates for Wikipedia article: {e}")
-            return {
-                "title": title,
-                "coordinates": None,
-                "exists": False,
-                "error": str(e),
-            }
+            raise
